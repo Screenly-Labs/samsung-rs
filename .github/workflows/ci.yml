@@ -26,6 +26,25 @@ jobs:
       - run: cargo +stable test --locked --all-features
       - run: cargo +stable test --locked --no-default-features
 
+  # The oldest toolchain Cargo.toml promises (`rust-version`), read from
+  # there so the two cannot drift apart.
+  msrv:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: build and test on rust-version
+        run: |
+          msrv="$(sed -n '/^\[package\]/,/^\[/{s/^rust-version = "\(.*\)"/\1/p;}' Cargo.toml)"
+          [ -n "${msrv}" ] || { echo "::error::no rust-version in Cargo.toml"; exit 1; }
+          echo "MSRV ${msrv}"
+          rustup toolchain install "${msrv}" --profile minimal
+          cargo "+${msrv}" test --locked --all-features
+          cargo "+${msrv}" test --locked --no-default-features
+
   # Workflows may use only actions from GitHub and official vendors,
   # each pinned to a full commit SHA. Community and individually
   # maintained actions (taiki-e/*, Swatinem/rust-cache, ...) are replaced
