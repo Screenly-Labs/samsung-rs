@@ -1,0 +1,341 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+# Actions come only from GitHub and official vendors (see the `actions`
+# job in ci.yml), all pinned by SHA.
+#
+# Nothing by default; each job asks for exactly what it uses, as in
+# Screenly-Labs/wifi-connect. The build jobs compile crate build scripts
+# and run third-party `cross` images, so they get a read-only token; only
+# the jobs that publish can write.
+#
+# Same-run artifacts do not need `actions: read`: upload-/download-artifact
+# use the runner's ACTIONS_RUNTIME_TOKEN, not GITHUB_TOKEN.
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Runs before anything is built or published. A tag that disagrees
+  # with Cargo.toml would ship archives named for one version holding a
+  # binary that reports another, and container tags for a version the
+  # code has never heard of.
+  version:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the tag matches Cargo.toml
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          crate="$(sh packaging/version.sh)"
+          if [ "${tag}" != "${crate}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match Cargo.toml" \
+                 "version ${crate}. Bump Cargo.toml (and Cargo.lock) or" \
+                 "retag."
+            exit 1
+          fi
+          echo "releasing ${crate}"
+
+  # Static musl binaries for Linux, cross-compiled with the pinned images
+  # in Cross.toml.
+  linux:
+    needs: [version]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            arch: amd64
+          - target: aarch64-unknown-linux-musl
+            arch: arm64
+          - target: armv7-unknown-linux-musleabihf
+            arch: armv7
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Deliberately no build cache: a release binary must not be linked
+      # against outputs an earlier workflow run left behind.
+      - name: install cross
+        run: cargo install cross --locked --version 0.2.5
+      - run: cross build --release --locked --features cli --target ${{ matrix.target }}
+      - name: the binary reports the release version
+        if: matrix.arch == 'amd64'
+        run: |
+          got="$(target/${{ matrix.target }}/release/samsung-rs --version)"
+          [ "${got}" = "samsung-rs ${GITHUB_REF_NAME#v}" ] || {
+            echo "::error::built binary reports '${got}'"
+            exit 1
+          }
+      - name: archive
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          S="samsung-rs-${V}-${{ matrix.target }}"
+          mkdir -p dist "${S}"
+          install -m0755 target/${{ matrix.target }}/release/samsung-rs "${S}/samsung-rs"
+          cp LICENSE README.md "${S}/"
+          tar -czf "dist/${S}.tar.gz" "${S}"
+          # The bare binary, for the container image only.
+          mkdir -p image
+          install -m0755 target/${{ matrix.target }}/release/samsung-rs "image/samsung-rs-${{ matrix.arch }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: image/*
+
+  # Both macOS targets build on the Apple Silicon runner; x86_64 is a
+  # plain cross-compile there, since the crate has no C dependencies.
+  #
+  # No Windows build: the only transport is the POSIX serial port, so a
+  # Windows CLI could not reach a display.
+  macos:
+    needs: [version]
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked --features cli --target ${{ matrix.target }}
+      - name: archive
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          S="samsung-rs-${V}-${{ matrix.target }}"
+          mkdir -p dist "${S}"
+          install -m0755 target/${{ matrix.target }}/release/samsung-rs "${S}/samsung-rs"
+          cp LICENSE README.md "${S}/"
+          tar -czf "dist/${S}.tar.gz" "${S}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*
+
+  # The Linux binaries as a multi-arch image on GHCR, assembled with COPY
+  # only (no QEMU, no compiler), so the image ships the same bytes as the
+  # release archives.
+  image:
+    needs: [linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write # push to GHCR (and the attestation, below)
+      id-token: write # OIDC, to sign the attestation and the cosign signature
+      attestations: write
+      # With push-to-registry, the attest action also records where the
+      # image is stored (the org's "Linked artifacts" page).
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          path: dist
+          merge-multiple: true
+      - run: chmod +x dist/samsung-rs-*
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.33.1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/screenly-labs/samsung-rs
+          # CalVer: 2026.12.0 (exact), 2026.12 (latest patch that month),
+          # latest. No bare {{major}}: under CalVer that is the year, which
+          # reads like a compatibility promise this project does not make.
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/screenly-labs/samsung-rs
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      # Keyless cosign signature by digest (never by tag), recursively so
+      # each platform manifest verifies too.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: "v3.1.4"
+      - name: sign the image
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes --recursive "ghcr.io/screenly-labs/samsung-rs@${DIGEST}"
+      - name: verify the image signatures
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          image="ghcr.io/screenly-labs/samsung-rs"
+          verify() {
+            cosign verify \
+              --certificate-identity "https://github.com/${GITHUB_WORKFLOW_REF}" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "$1" > /dev/null
+            echo "verified $1"
+          }
+          verify "${image}@${DIGEST}"
+          platforms="$(docker buildx imagetools inspect --raw "${image}@${DIGEST}" \
+            | jq -r '.manifests[] | select(.platform.os != "unknown") | .digest')"
+          [ -n "${platforms}" ] || { echo "::error::no platform manifests in ${DIGEST}"; exit 1; }
+          for d in ${platforms}; do
+            verify "${image}@${d}"
+          done
+
+      # A GHCR package is PRIVATE when first created, and no workflow can
+      # change that (visibility has no REST endpoint). Prove the image is
+      # pullable the way a user would, anonymously, so a private package
+      # fails here instead of looking released.
+      - name: the pushed image is anonymously pullable
+        run: |
+          image="screenly-labs/samsung-rs"
+          tag="${GITHUB_REF_NAME#v}"
+          for attempt in 1 2 3 4 5; do
+            token="$(curl -fsS \
+              "https://ghcr.io/token?scope=repository:${image}:pull&service=ghcr.io" \
+              | jq -r '.token // empty')" || token=""
+            if [ -n "${token}" ]; then
+              code="$(curl -s -o /dev/null -w '%{http_code}' \
+                -H "Authorization: Bearer ${token}" \
+                -H "Accept: application/vnd.oci.image.index.v1+json" \
+                "https://ghcr.io/v2/${image}/manifests/${tag}")"
+              if [ "${code}" = "200" ]; then
+                echo "ghcr.io/${image}:${tag} is anonymously pullable"
+                exit 0
+              fi
+              echo "manifest returned HTTP ${code} (attempt ${attempt})"
+            else
+              echo "no anonymous pull token (attempt ${attempt})"
+            fi
+            sleep 10
+          done
+          echo "::error::ghcr.io/${image}:${tag} cannot be pulled" \
+               "anonymously. The package is almost certainly still" \
+               "private: GitHub -> Screenly-Labs -> Packages -> samsung-rs ->" \
+               "Package settings -> Change visibility -> Public (once, by" \
+               "an org owner). Then re-run this job."
+          exit 1
+
+  # Not gated on `image`: the GitHub Release is the primary artifact, and
+  # the first image push can only become public by hand (see above).
+  release:
+    needs: [linux, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the release, generate its notes
+      id-token: write # OIDC, to sign the attestation and cosign bundles
+      attestations: write
+    steps:
+      # Only the archives; the bare image binaries are not release assets.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: checksums
+        run: cd dist && sha256sum * > SHA256SUMS
+
+      # Keyless cosign bundle (`<file>.sigstore.json`) for every archive
+      # and for SHA256SUMS. Signed here, never in a build job, which runs
+      # third-party code and must not hold a token that can sign.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: "v3.1.4"
+      - name: sign release files
+        run: |
+          shopt -s nullglob
+          files=(dist/*)
+          [ "${#files[@]}" -gt 0 ] || { echo "::error::nothing to sign in dist/"; exit 1; }
+          for f in "${files[@]}"; do
+            cosign sign-blob --yes --bundle "${f}.sigstore.json" "$f" > /dev/null
+            echo "signed $f"
+          done
+      - name: verify release signatures
+        run: |
+          shopt -s nullglob
+          n=0
+          for f in dist/*; do
+            case "$f" in *.sigstore.json) continue ;; esac
+            cosign verify-blob \
+              --bundle "${f}.sigstore.json" \
+              --certificate-identity "https://github.com/${GITHUB_WORKFLOW_REF}" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "$f"
+            n=$((n + 1))
+          done
+          [ "$n" -gt 0 ] || { echo "::error::nothing verified"; exit 1; }
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+
+      # The GitHub Release, with the gh CLI that is preinstalled on the
+      # runner. Same result as the softprops/action-gh-release step it
+      # replaces: every file in dist/ as an asset, generated notes, not a
+      # pre-release, marked latest.
+      #
+      # Created as a draft, filled, then published, so the release never
+      # appears without its assets (and this keeps working if immutable
+      # releases are switched on). A re-run of this job finds the existing
+      # release and replaces its assets with --clobber instead of failing.
+      - name: publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s nullglob
+          files=(dist/*)
+          [ "${#files[@]}" -gt 0 ] || { echo "::error::nothing to release in dist/"; exit 1; }
+          export GH_REPO="${GITHUB_REPOSITORY}"
+
+          if ! gh release view "${TAG}" > /dev/null 2>&1; then
+            gh release create "${TAG}" --verify-tag --draft \
+              --title "${TAG}" --generate-notes
+          fi
+          gh release upload "${TAG}" "${files[@]}" --clobber
+          if [ "$(gh release view "${TAG}" --json isDraft --jq .isDraft)" = "true" ]; then
+            gh release edit "${TAG}" --draft=false --latest
+          fi
+          echo "released ${TAG} with ${#files[@]} assets"

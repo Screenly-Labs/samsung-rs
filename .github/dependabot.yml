@@ -1,0 +1,31 @@
+# Dependabot version updates. Each ecosystem gets one grouped PR a week so
+# routine bumps land as a single reviewable change rather than a stream of
+# one-line PRs. Mirrors Screenly-Labs/wifi-connect.
+#
+# No "docker" entry: the only image is the CLI's `FROM scratch` Dockerfile,
+# which has no versioned base to bump. The cross-rs images in Cross.toml
+# are pinned by tag@digest and bumped by hand, alongside the cross version
+# in the workflows.
+
+version: 2
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      cargo:
+        patterns:
+          - "*"
+
+  # Actions are pinned by SHA with the tag in a trailing comment; Dependabot
+  # updates both. Only allowlisted owners may appear (see the guard in
+  # ci.yml), so a bump never introduces a new action.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
