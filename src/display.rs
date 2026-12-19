@@ -59,8 +59,11 @@ impl<T: Transport> Display<T> {
     }
 
     /// Address another display ID. IDs are set in the display's menu
-    /// (often 0 or 1 out of the box). [`BROADCAST_ID`] reaches any
-    /// display and accepts a reply from whichever answers.
+    /// (often 0 or 1 out of the box). With [`BROADCAST_ID`] a reply from
+    /// any display is accepted; spec v2.0 displays do not answer
+    /// broadcasts at all, so use [`send_without_reply`](Self::send_without_reply)
+    /// for them. v2.0 displays also expect ID 0 as
+    /// [`legacy::ID_ZERO`](crate::commands::legacy::ID_ZERO).
     pub fn set_display_id(&mut self, display_id: u8) {
         self.id = display_id;
     }
@@ -141,6 +144,20 @@ impl<T: Transport> Display<T> {
             data.remove(0);
         }
         Ok(data)
+    }
+
+    /// Send `command` with `data` and do not wait for a reply. For
+    /// [`BROADCAST_ID`], which v2.0 displays execute without
+    /// acknowledging, so every display on a daisy chain acts at once.
+    pub fn send_without_reply(&mut self, command: Command, data: &[u8]) -> Result<()> {
+        let frame = protocol::encode(command, self.id, data)?;
+        log::trace!(
+            "send {command} to ID {} without reply: {}",
+            self.id,
+            protocol::hex(&frame)
+        );
+        self.last_command = Some(format!("{command} {}", protocol::hex(data)));
+        self.transport.send(&frame)
     }
 
     /// Read a value: send `command` with no data. For any spec command
@@ -940,6 +957,27 @@ mod tests {
             Err(Error::InvalidArgument(_))
         ));
         assert_eq!(d.last_command(), Some("C7:82 68:74:74:70:3a:2f:2f:78:2f"));
+        done(d);
+    }
+
+    #[test]
+    fn broadcast_without_reply() {
+        let mut d = display(MockTransport::new().expect_silence(cmd::POWER, BROADCAST_ID, &[1]));
+        d.set_display_id(BROADCAST_ID);
+        d.send_without_reply(cmd::POWER, &[1]).unwrap();
+        done(d);
+    }
+
+    #[test]
+    fn legacy_id_zero() {
+        let mut d = display(MockTransport::new().expect_ack(
+            cmd::legacy::TREBLE,
+            cmd::legacy::ID_ZERO,
+            &[],
+            &[50],
+        ));
+        d.set_display_id(cmd::legacy::ID_ZERO);
+        assert_eq!(d.get(cmd::legacy::TREBLE).unwrap(), [50]);
         done(d);
     }
 

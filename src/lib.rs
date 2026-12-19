@@ -6,6 +6,7 @@
 pub mod commands;
 pub mod diagnostics;
 pub mod display;
+pub mod exlink;
 pub mod protocol;
 pub mod transport;
 pub mod types;
@@ -15,6 +16,7 @@ pub mod types;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub use display::Display;
+pub use exlink::ExLink;
 pub use protocol::{Error, Result};
 #[cfg(all(unix, feature = "serial"))]
 pub use transport::SerialTransport;

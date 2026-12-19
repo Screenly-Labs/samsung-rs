@@ -17,7 +17,7 @@ ARG TARGETVARIANT
 COPY --chmod=0755 dist/samsung-rs-${TARGETARCH}${TARGETVARIANT} /samsung-rs
 
 LABEL org.opencontainers.image.title="samsung-rs" \
-      org.opencontainers.image.description="Control and diagnostics for Samsung displays over MDC on RS-232C" \
+      org.opencontainers.image.description="Control and diagnostics for Samsung displays over RS-232C (MDC and EX-Link)" \
       org.opencontainers.image.source="https://github.com/Screenly-Labs/samsung-rs" \
       org.opencontainers.image.licenses="Apache-2.0"
 

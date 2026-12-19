@@ -41,10 +41,10 @@ pub const ACK: u8 = b'A';
 /// Negative acknowledgement marker (`'N'`).
 pub const NAK: u8 = b'N';
 
-/// Display ID that addresses every display on the bus. Displays answer
-/// with their own ID, so a reply is matched to any display. On a
-/// daisy chain several displays may answer at once and the replies can
-/// collide; use it for one display whose ID is unknown.
+/// Display ID that addresses every display on the bus. Spec v2.0 says
+/// displays execute a broadcast without acknowledging it; some later
+/// firmware answers with its own ID. On a daisy chain several displays
+/// may answer at once and the replies can collide.
 pub const BROADCAST_ID: u8 = 0xFE;
 
 /// The most subcommand and data bytes a one-byte length can describe.

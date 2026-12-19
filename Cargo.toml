@@ -1,13 +1,13 @@
 [package]
 name = "samsung-rs"
 version = "2026.12.0"
-description = "Synchronous control and diagnostics for Samsung commercial displays over MDC (Multiple Display Control) on RS-232C"
+description = "Synchronous control and diagnostics for Samsung displays over RS-232C: MDC for commercial displays, EX-Link for consumer TVs"
 edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"
 repository = "https://github.com/Screenly-Labs/samsung-rs"
 readme = "README.md"
-keywords = ["samsung", "mdc", "display", "rs232", "signage"]
+keywords = ["samsung", "mdc", "exlink", "rs232", "signage"]
 categories = ["hardware-support"]
 include = ["src/**", "data/**", "README.md", "LICENSE"]
 

@@ -1,6 +1,11 @@
 # samsung-rs
 
-Synchronous Rust control and diagnostics for Samsung commercial displays over MDC (Multiple Display Control) on RS-232C. Read power, input, health and identity, change them, or send any other MDC command raw. The protocol follows the MDC specification v15.0 (2020-11-06), with [python-samsung-mdc](https://github.com/vgavro/samsung-mdc) as the reference implementation. Every source used, and which commands each one backs, is listed in [`docs/sources.md`](docs/sources.md).
+Synchronous Rust control and diagnostics for Samsung displays over RS-232C, in both of Samsung's serial protocols:
+
+- **MDC** (Multiple Display Control), for commercial and signage displays. Read power, input, health and identity, change them, or send any other MDC command raw. The protocol follows the MDC specification v15.0 (2020-11-06), with [python-samsung-mdc](https://github.com/vgavro/samsung-mdc) as the reference implementation. Codes from the 2007 v2.0 specification for older Samsung LFDs (the `SyncMaster` DX range) are available as raw commands.
+- **EX-Link**, for consumer TVs. It covers power, volume, mute, inputs, channels and remote keys from Samsung's 2009–2019 command tables, and status queries on sets from 2011 on.
+
+No command has been tested on a display yet: everything is backed by Samsung documents and other implementations, and unit-tested against a mock transport. Every source, and which commands each one backs, is listed in [`docs/sources.md`](docs/sources.md).
 
 ## Using the library
 
@@ -50,9 +55,28 @@ let url = display.get(Command::with_sub(0xC7, 0x82))?;
 # }
 ```
 
+### EX-Link
+
+`ExLink<T>` drives a consumer TV over the same transports. EX-Link is mostly write-only: commands are acknowledged but not echoed, and only sets from 2011 on answer status queries.
+
+```rust
+use samsung_rs::exlink::{self, ExLink, ExLinkInput};
+use samsung_rs::MockTransport;
+
+let mock = MockTransport::new()
+    .expect_raw(&exlink::commands::POWER_ON.encode(), Some(&exlink::ACK))
+    .expect_raw(&ExLinkInput::Hdmi(2).command().unwrap().encode(), Some(&exlink::ACK));
+let mut tv = ExLink::new(mock);
+tv.power_on().unwrap();
+tv.set_input(ExLinkInput::Hdmi(2)).unwrap();
+tv.into_transport().assert_done();
+```
+
+The TV's `EX-LINK` / `RS-232C (SERVICE)` jack usually has to be switched to UART in the service menu first; `docs/sources.md` has the wiring and setup notes.
+
 ### Transports
 
-The transport is a trait so that MDC over Ethernet (TCP port 1515, optionally TLS with a PIN) can be added later. It uses the same frames, so it only needs a new `Transport` implementation and a new `Target` variant. `Target::parse` already reserves `tcp://` and reports it as unavailable.
+The transport is a trait, and protocol-agnostic, so that MDC over Ethernet (TCP port 1515, optionally TLS with a PIN) can be added later. It uses the same frames, so it only needs a new `Transport` implementation and a new `Target` variant. `Target::parse` already reserves `tcp://` and reports it as unavailable.
 
 ## Cargo features
 
@@ -73,6 +97,7 @@ MDC uses the display's `RS232C IN` port (a 3.5 mm stereo jack or a DE-9, dependi
 cargo run --features cli -- --target /dev/ttyUSB0 status
 cargo run --features cli -- --target /dev/ttyUSB0 --display-id 1 power on
 cargo run --features cli -- --target /dev/ttyUSB0 diagnostics
+cargo run --features cli -- --target /dev/ttyUSB0 exlink input hdmi1
 ```
 
 `samsung-rs --help` lists every command. Set `RUST_LOG=trace` to see every frame sent and received.
@@ -104,4 +129,4 @@ Apache-2.0; see `LICENSE`.
 
 ## Acknowledgements
 
-The MDC framing, command codes and value tables follow Victor Gavro's [python-samsung-mdc](https://github.com/vgavro/samsung-mdc), which is BSD-3-Clause licensed and implements MDC specification v15.0 (2020-11-06). Its license is included in `data/LICENSE-python-samsung-mdc.txt`. Samsung does not publish the MDC specification openly; it is normally obtained through Samsung's B2B and partner channels.
+The MDC framing, command codes and value tables follow Victor Gavro's [python-samsung-mdc](https://github.com/vgavro/samsung-mdc), which is BSD-3-Clause licensed and implements MDC specification v15.0 (2020-11-06). Its license is included in `data/LICENSE-python-samsung-mdc.txt`. The EX-Link status query handling follows the Home Assistant project's [samsung-exlink](https://github.com/home-assistant-libs/samsung-exlink) (MIT). Samsung does not publish the MDC specification openly; it is normally obtained through Samsung's B2B and partner channels.

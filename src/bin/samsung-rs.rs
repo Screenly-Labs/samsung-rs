@@ -12,9 +12,12 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
+use samsung_rs::exlink::{ExLinkInput, ExLinkKey, ExLinkPower};
 use samsung_rs::protocol::{self, Command};
 use samsung_rs::transport::DEFAULT_REPLY_TIMEOUT;
-use samsung_rs::{Display, InputSource, PowerState, RemoteKey, Transport, diagnostics};
+use samsung_rs::{
+    Display, ExLink, InputSource, PowerState, RemoteKey, Target, Transport, diagnostics,
+};
 
 const USAGE: &str = "\
 usage: samsung-rs --target PATH [--display-id ID] [--timeout MS] COMMAND
@@ -38,7 +41,17 @@ commands:
   get CMD[:SUB]             send a raw get, e.g. get 0x1B:0x85
   set CMD[:SUB] BYTE...     send a raw set, e.g. set 0x11 0x01
   inputs                    list input source names
-  keys                      list remote control key names";
+  keys                      list remote control key names
+
+EX-Link, for Samsung consumer TVs (--display-id is ignored):
+  exlink power [on|off]     read (2011+ sets) or set the power state
+  exlink volume [0-100]     read (2011+ sets) or set the volume
+  exlink mute on|off        set audio mute (reads it first; 2011+ sets)
+  exlink input SOURCE       tv, av1-3, s_video1-3, component1-3, pc1-3, hdmi1-4, dvi1-3
+  exlink channel N[-M]      tune to a channel
+  exlink key KEY...         press remote keys (see `exlink keys`)
+  exlink raw B1 B2 B3 B4    send any command, e.g. exlink raw 0x0B 0x0A 0x01 0x00
+  exlink keys               list key names";
 
 struct Args {
     target: Option<String>,
@@ -207,6 +220,61 @@ fn run<T: Transport>(display: &mut Display<T>, command: &[String]) -> Result<(),
     Ok(())
 }
 
+fn run_exlink<T: Transport>(tv: &mut ExLink<T>, words: &[&str]) -> Result<(), String> {
+    let e = |err: samsung_rs::Error| err.to_string();
+    match words {
+        ["power"] => {
+            let state = match tv.power().map_err(e)? {
+                ExLinkPower::On => "on".to_string(),
+                ExLinkPower::Standby => "standby".to_string(),
+                ExLinkPower::Off => "off".to_string(),
+                ExLinkPower::FullOff => "full_off".to_string(),
+                ExLinkPower::Other(v) => format!("unknown ({v:#04x})"),
+            };
+            println!("{state}");
+        }
+        ["power", "on"] => tv.power_on().map_err(e)?,
+        ["power", "off"] => tv.power_off().map_err(e)?,
+        ["volume"] => println!("{}", tv.volume().map_err(e)?),
+        ["volume", v] => tv.set_volume(level(v)?).map_err(e)?,
+        ["mute", state] => tv.set_mute(on_off(state)?).map_err(e)?,
+        ["input", name] => {
+            let input =
+                ExLinkInput::from_name(name).ok_or_else(|| format!("unknown input {name:?}"))?;
+            tv.set_input(input).map_err(e)?;
+        }
+        ["channel", channel] => {
+            let parse = |v: &str| {
+                v.parse::<u16>()
+                    .map_err(|_| format!("bad channel {channel:?}"))
+            };
+            match channel.split_once('-') {
+                Some((major, minor)) => tv.set_channel(parse(major)?, Some(parse(minor)?)),
+                None => tv.set_channel(parse(channel)?, None),
+            }
+            .map_err(e)?;
+        }
+        ["key", keys @ ..] if !keys.is_empty() => {
+            for name in keys {
+                let key = ExLinkKey::from_name(name)
+                    .ok_or_else(|| format!("unknown key {name:?}; see `exlink keys`"))?;
+                tv.press_key(key).map_err(e)?;
+            }
+        }
+        ["raw", b1, b2, b3, b4] => {
+            let command = samsung_rs::exlink::ExLinkCommand::new(
+                parse_byte(b1)?,
+                parse_byte(b2)?,
+                parse_byte(b3)?,
+                parse_byte(b4)?,
+            );
+            tv.send(command).map_err(e)?;
+        }
+        _ => return Err(format!("unknown command {:?}\n\n{USAGE}", words.join(" "))),
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
     let args = match parse_args() {
@@ -226,6 +294,13 @@ fn main() -> ExitCode {
             }
             return ExitCode::SUCCESS;
         }
+        Some("exlink") if args.command.get(1).map(String::as_str) == Some("keys") => {
+            for key in ExLinkKey::NAMED {
+                println!("{:<20} {:#04x}", key.name(), key.code().unwrap_or_default());
+            }
+            println!("{:<20} 0-9", "digits");
+            return ExitCode::SUCCESS;
+        }
         Some("keys") => {
             for key in RemoteKey::ALL {
                 println!("{:<20} {:#04x}", key.name(), key.value());
@@ -238,6 +313,27 @@ fn main() -> ExitCode {
         eprintln!("--target is required\n\n{USAGE}");
         return ExitCode::from(2);
     };
+    if args.command.first().map(String::as_str) == Some("exlink") {
+        let transport = match Target::parse(&target).and_then(|t| t.open(args.timeout)) {
+            Ok(transport) => transport,
+            Err(err) => {
+                eprintln!("{target}: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let mut tv = ExLink::new(transport);
+        let words: Vec<&str> = args.command[1..].iter().map(String::as_str).collect();
+        return match run_exlink(&mut tv, &words) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(msg) => {
+                match tv.last_command() {
+                    Some(last) => eprintln!("{msg} (command {last})"),
+                    None => eprintln!("{msg}"),
+                }
+                ExitCode::FAILURE
+            }
+        };
+    }
     let mut display = match Display::open_with_timeout(&target, args.display_id, args.timeout) {
         Ok(display) => display,
         Err(err) => {

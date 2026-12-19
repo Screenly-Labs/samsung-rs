@@ -92,3 +92,55 @@ pub const CLOCK_S: Command = Command::new(0xC5);
 /// Panel (backlight and picture) on or off, leaving the display powered.
 /// Note the inverted wire values: `0x00` is on, `0x01` off.
 pub const PANEL: Command = Command::new(0xF9);
+
+/// Commands from MDC protocol v2.0 (2007-04-17, `SyncMaster`
+/// 820DX/570DX/400DX/460DX/320DX/46TX) that later specs dropped or
+/// renumbered. They have no typed methods; send them with
+/// [`Display::get`](crate::Display::get) and
+/// [`Display::set`](crate::Display::set). None has been tried on
+/// hardware.
+///
+/// v2.0 addresses display ID 0 as `0xFF` on the wire, and displays do
+/// not acknowledge broadcasts to [`BROADCAST_ID`](crate::protocol::BROADCAST_ID)
+/// (see [`Display::send_without_reply`](crate::Display::send_without_reply)).
+pub mod legacy {
+    use crate::protocol::Command;
+
+    /// Display ID 0 as v2.0 displays expect it on the wire.
+    pub const ID_ZERO: u8 = 0xFF;
+
+    /// Current time, 12-hour (replaced by `0xA7` and later `0xC5`).
+    pub const TIME: Command = Command::new(0x01);
+    /// On timer (replaced by the `0xA4`.. timers).
+    pub const ON_TIME: Command = Command::new(0x02);
+    /// Off timer (replaced by the `0xA4`.. timers).
+    pub const OFF_TIME: Command = Command::new(0x03);
+    /// Treble, bass and balance in one reply.
+    pub const AUDIO: Command = Command::new(0x05);
+    /// Direct channel (DTV); later specs moved it to `0x17`.
+    pub const DIRECT_CHANNEL: Command = Command::new(0x16);
+    /// Red gain 0-100 (PC/BNC).
+    pub const RED_GAIN: Command = Command::new(0x29);
+    /// Green gain 0-100 (PC/BNC).
+    pub const GREEN_GAIN: Command = Command::new(0x2A);
+    /// Blue gain 0-100 (PC/BNC).
+    pub const BLUE_GAIN: Command = Command::new(0x2B);
+    /// Treble 0-100.
+    pub const TREBLE: Command = Command::new(0x2C);
+    /// Bass 0-100.
+    pub const BASS: Command = Command::new(0x2D);
+    /// Balance 0-100.
+    pub const BALANCE: Command = Command::new(0x2E);
+    /// Main/PIP swap.
+    pub const MAIN_PIP_SWAP: Command = Command::new(0x41);
+    /// Video wall (v14.4 marks it unsupported; see `0x84`/`0x89`).
+    pub const VIDEO_WALL: Command = Command::new(0x4F);
+    /// Signal balance on/off (PC/BNC).
+    pub const SIGNAL_BALANCE: Command = Command::new(0x7A);
+    /// Signal balance gain 0-100.
+    pub const SB_GAIN: Command = Command::new(0x7E);
+    /// Signal balance sharpness 0-100.
+    pub const SB_SHARPNESS: Command = Command::new(0x7F);
+    /// Temperature limit, 0-125 °C in v2.0 (75-124 in v14.4).
+    pub const TEMPERATURE: Command = Command::new(0x85);
+}
