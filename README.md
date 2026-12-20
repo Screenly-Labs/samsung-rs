@@ -43,14 +43,14 @@ assert!(display.set_input_source(InputSource::DisplayPort1).is_err());
 display.into_transport().assert_done();
 ```
 
-Commands without a typed method can be sent with `Display::get` and `Display::set`:
+Beyond the basics above, every command in MDC spec v15.0 and python-samsung-mdc has a typed method. The single-byte settings (picture, sound, OSD, power, LED and outdoor options) are in the `settings` module. Timers, holidays, daylight saving, weekly restart and auto lamp are in `schedule`. The remaining multi-field commands (ticker, video wall layout, sensors, pixel shift, auto source, and the `MagicInfo` and launcher URLs) are in `signage`. The few commands left untyped have layouts that change between model years; send them, or any other command, with `Display::get` and `Display::set`:
 
 ```rust,no_run
 # fn demo<T: samsung_rs::Transport>(display: &mut samsung_rs::Display<T>) -> samsung_rs::Result<()> {
 use samsung_rs::protocol::Command;
 
-// URL Launcher address (0xC7, subcommand 0x82).
-let url = display.get(Command::with_sub(0xC7, 0x82))?;
+// PIP status (0x07): size and source.
+let pip = display.get(Command::new(0x07))?;
 # Ok(())
 # }
 ```

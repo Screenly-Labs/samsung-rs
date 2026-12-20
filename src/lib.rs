@@ -8,6 +8,9 @@ pub mod diagnostics;
 pub mod display;
 pub mod exlink;
 pub mod protocol;
+pub mod schedule;
+pub mod settings;
+pub mod signage;
 pub mod transport;
 pub mod types;
 
