@@ -19,7 +19,7 @@ Status of each source: **read** means we fetched and read it. **seen** means we 
 | MDC (Multiple Display Control) | Samsung commercial displays: SyncMaster LFDs (2007 on), and current signage displays (QM, QB, QH, PM, OM, and others) | `AA cmd id len data sum`; reply `AA FF id len A/N cmd data sum`; 9600 8N1 | `samsung_rs::Display` |
 | EX-Link | Samsung consumer TVs, 2009–2019 tables (partial coverage of 2006–2008 and 2022) | `08 22 c1 c2 c3 val cs`; reply `03 0C F1` (ACK), `03 0C FF` (NAK), `03 0C F5` + 10 bytes (status, 2011+); 9600 8N1 | `samsung_rs::ExLink` |
 
-Both families share the `Transport` trait and the serial transport.
+Both families share the `Transport` trait and the serial transport. MDC also runs over TCP; EX-Link is serial only.
 
 ## MDC sources
 
@@ -144,7 +144,7 @@ Protocol behaviour by spec version:
 | Display ID range | 0–99, with ID 0 sent as `0xFF` | 0–253 (M15 rev 14.9c) | any byte; `commands::legacy::ID_ZERO` for M2 |
 | Broadcast (`0xFE`) | executed, never acknowledged | examples use `0xFE` | `send_without_reply`; replies from any ID accepted |
 | Serial | 9600 8N1, under 4 m, DB-9 pins 2/3/5 | same; 3.5 mm jack on newer models | `SerialTransport` |
-| TCP | — | port 1515, optional TLS with PIN | not implemented; `Target` reserves `tcp://` |
+| TCP | — | port 1515, optional TLS with PIN (`MDCSTART<<TLS>>`, then `MDCAUTH<<PASS>>` or `MDCAUTH<<FAIL:xxxx>>`; from PY, not in M15) | `TcpTransport`; `tcp://[PIN@]host[:port]` |
 
 Typed in the `settings`, `schedule` and `signage` modules, all from M15 and cross-checked with PY where PY has the command:
 

@@ -1,15 +1,15 @@
 # samsung-rs
 
-Synchronous Rust control and diagnostics for Samsung displays over RS-232C, in both of Samsung's serial protocols:
+Synchronous Rust control and diagnostics for Samsung displays, over RS-232C and Ethernet, in both of Samsung's control protocols:
 
 - **MDC** (Multiple Display Control), for commercial and signage displays. Read power, input, health and identity, change them, or send any other MDC command raw. The protocol follows the MDC specification v15.0 (2020-11-06), with [python-samsung-mdc](https://github.com/vgavro/samsung-mdc) as the reference implementation. Codes from the 2007 v2.0 specification for older Samsung LFDs (the `SyncMaster` DX range) are available as raw commands.
-- **EX-Link**, for consumer TVs. It covers power, volume, mute, inputs, channels and remote keys from Samsung's 2009–2019 command tables, and status queries on sets from 2011 on.
+- **EX-Link**, for consumer TVs over RS-232C. It covers power, volume, mute, inputs, channels and remote keys from Samsung's 2009–2019 command tables, and status queries on sets from 2011 on.
 
 No command has been tested on a display yet: everything is backed by Samsung documents and other implementations, and unit-tested against a mock transport. Every source, and which commands each one backs, is listed in [`docs/sources.md`](docs/sources.md).
 
 ## Using the library
 
-`Display<T>` takes any transport that implements `Transport` and its `protocol::ReadExact` supertrait. The built-in transport is a POSIX serial port at 9600 baud, 8N1. Use `Display::open` to open a serial port by path, or pass a concrete transport to `Display::new`. Calls return `samsung_rs::Result` with a typed `samsung_rs::Error`; a command the display refuses is `Error::Nak` with Samsung's error code. Support varies by model, and most commands are refused while the display is off, so check the result of each command.
+`Display<T>` takes any transport that implements `Transport` and its `protocol::ReadExact` supertrait. The built-in transports are a POSIX serial port at 9600 baud, 8N1, and MDC over Ethernet (TCP port 1515, with optional TLS and PIN authentication). Use `Display::open` with a serial port path or a `tcp://` URL, or pass a concrete transport to `Display::new`. Calls return `samsung_rs::Result` with a typed `samsung_rs::Error`; a command the display refuses is `Error::Nak` with Samsung's error code. Support varies by model, and most commands are refused while the display is off, so check the result of each command.
 
 ```rust,no_run
 # #[cfg(all(unix, feature = "serial"))]
@@ -76,16 +76,28 @@ The TV's `EX-LINK` / `RS-232C (SERVICE)` jack usually has to be switched to UART
 
 ### Transports
 
-The transport is a trait, and protocol-agnostic, so that MDC over Ethernet (TCP port 1515, optionally TLS with a PIN) can be added later. It uses the same frames, so it only needs a new `Transport` implementation and a new `Target` variant. `Target::parse` already reserves `tcp://` and reports it as unavailable.
+`Target::parse`, and so `Display::open` and the CLI's `--target`, accepts:
+
+| Target | Transport |
+| --- | --- |
+| `/dev/ttyUSB0` (any path) | `SerialTransport`, RS-232C |
+| `tcp://192.0.2.10` or `tcp://host:1515` | `TcpTransport::connect`, plain TCP; the port defaults to 1515 |
+| `tcp://PIN@host[:port]` | `TcpTransport::connect_tls`, TLS authenticated with the display's MDC PIN (feature `tls`) |
+
+Displays with "Secured Protocol" on (the default on recent models) send `MDCSTART<<TLS>>` when a connection opens. Over plain TCP that shows up as `Error::TlsRequired` on the first command. Connect with the PIN instead; a wrong PIN is `Error::AuthFailed` with Samsung's code. The display's certificate is self-signed and not verified, so the PIN is what authenticates. Displays close idle connections, so `TcpTransport` reconnects (and authenticates again) when it finds its connection closed before a command. Set the display's MDC connection to RJ45 in its menu for Ethernet control.
+
+The transport is a trait, so callers can bring their own (a serial server, a test double).
 
 ## Cargo features
 
 | Feature | Default | Provides |
 | --- | --- | --- |
 | `serial` | On | 9600 baud, 8N1 POSIX serial transport on Unix |
+| `tcp` | On | MDC over Ethernet (TCP port 1515), standard library only |
+| `tls` | Off | TLS with PIN authentication for `tcp`, via rustls (ring) |
 | `cli` | Off | The `samsung-rs` command-line tool |
 
-The protocol, types and mock transport also work with default features disabled, and on Windows.
+The protocol, types and mock transport also work with default features disabled. On Windows, `tcp` and `tls` work; `serial` does not.
 
 ## Wiring
 
@@ -98,6 +110,7 @@ cargo run --features cli -- --target /dev/ttyUSB0 status
 cargo run --features cli -- --target /dev/ttyUSB0 --display-id 1 power on
 cargo run --features cli -- --target /dev/ttyUSB0 diagnostics
 cargo run --features cli -- --target /dev/ttyUSB0 exlink input hdmi1
+cargo run --features cli,tls -- --target tcp://0000@192.0.2.10 status
 ```
 
 `samsung-rs --help` lists every command. Set `RUST_LOG=trace` to see every frame sent and received.
@@ -106,7 +119,7 @@ cargo run --features cli -- --target /dev/ttyUSB0 exlink input hdmi1
 
 Each `vYYYY.M.PATCH` tag publishes:
 
-- **A GitHub Release** with the `samsung-rs` CLI prebuilt for Linux (static musl: `x86_64`, `aarch64`, `armv7`) and macOS (Apple Silicon and Intel). It also has `SHA256SUMS`, a cosign `.sigstore.json` bundle for each file, and build-provenance attestations (`gh attestation verify <file> --repo Screenly-Labs/samsung-rs`). There is no Windows build, since the only transport is the POSIX serial port.
+- **A GitHub Release** with the `samsung-rs` CLI prebuilt for Linux (static musl: `x86_64`, `aarch64`, `armv7`) macOS (Apple Silicon and Intel), and Windows (`x86_64`, TCP only), built with the `tls` feature. It also has `SHA256SUMS`, a cosign `.sigstore.json` bundle for each file, and build-provenance attestations (`gh attestation verify <file> --repo Screenly-Labs/samsung-rs`).
 - **A container image** of the Linux CLI, `ghcr.io/screenly-labs/samsung-rs`, for amd64, arm64 and arm/v7, tagged with the version, `YYYY.M` and `latest`:
 
   ```sh

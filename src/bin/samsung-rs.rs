@@ -7,6 +7,8 @@
 //! samsung-rs --target /dev/ttyUSB0 --display-id 1 power on
 //! samsung-rs --target /dev/ttyUSB0 diagnostics
 //! samsung-rs --target /dev/ttyUSB0 get 0x1B:0x85
+//! samsung-rs --target tcp://192.0.2.10 status
+//! samsung-rs --target tcp://0000@192.0.2.10:1515 status
 //! ```
 
 use std::process::ExitCode;
@@ -20,11 +22,14 @@ use samsung_rs::{
 };
 
 const USAGE: &str = "\
-usage: samsung-rs --target PATH [--display-id ID] [--timeout MS] COMMAND
+usage: samsung-rs --target TARGET [--display-id ID] [--timeout MS] COMMAND
        samsung-rs --version
 
-MDC over RS-232C (9600 8N1). --display-id is 0-254 (default 0); 254 (0xFE)
-reaches any single display whose ID is unknown.
+TARGET is a serial port path (RS-232C, 9600 8N1), tcp://HOST[:PORT] for
+MDC over Ethernet (port 1515 by default), or tcp://PIN@HOST[:PORT] for
+displays with Secured Protocol on (TLS, authenticated with the MDC PIN).
+--display-id is 0-254 (default 0); 254 (0xFE) reaches any single display
+whose ID is unknown.
 
 commands:
   status                    power, volume, mute, input and picture size
@@ -313,8 +318,15 @@ fn main() -> ExitCode {
         eprintln!("--target is required\n\n{USAGE}");
         return ExitCode::from(2);
     };
+    let target = match Target::parse(&target) {
+        Ok(target) => target,
+        Err(err) => {
+            eprintln!("--target: {err}");
+            return ExitCode::from(2);
+        }
+    };
     if args.command.first().map(String::as_str) == Some("exlink") {
-        let transport = match Target::parse(&target).and_then(|t| t.open(args.timeout)) {
+        let transport = match target.open(args.timeout) {
             Ok(transport) => transport,
             Err(err) => {
                 eprintln!("{target}: {err}");
@@ -334,8 +346,12 @@ fn main() -> ExitCode {
             }
         };
     }
-    let mut display = match Display::open_with_timeout(&target, args.display_id, args.timeout) {
-        Ok(display) => display,
+    let mut display = match target.open(args.timeout) {
+        Ok(transport) => {
+            let mut display = Display::new(transport);
+            display.set_display_id(args.display_id);
+            display
+        }
         Err(err) => {
             eprintln!("{target}: {err}");
             return ExitCode::FAILURE;
