@@ -69,7 +69,7 @@ jobs:
       # against outputs an earlier workflow run left behind.
       - name: install cross
         run: cargo install cross --locked --version 0.2.5
-      - run: cross build --release --locked --features cli --target ${{ matrix.target }}
+      - run: cross build --release --locked --features cli,tls --target ${{ matrix.target }}
       - name: the binary reports the release version
         if: matrix.arch == 'amd64'
         run: |
@@ -100,9 +100,6 @@ jobs:
 
   # Both macOS targets build on the Apple Silicon runner; x86_64 is a
   # plain cross-compile there, since the crate has no C dependencies.
-  #
-  # No Windows build: the only transport is the POSIX serial port, so a
-  # Windows CLI could not reach a display.
   macos:
     needs: [version]
     strategy:
@@ -117,7 +114,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup target add ${{ matrix.target }}
-      - run: cargo build --release --locked --features cli --target ${{ matrix.target }}
+      - run: cargo build --release --locked --features cli,tls --target ${{ matrix.target }}
       - name: archive
         run: |
           V="${GITHUB_REF_NAME#v}"
@@ -129,6 +126,42 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.target }}
+          path: dist/*
+
+  # The Linux binaries as a multi-arch image on GHCR, assembled with COPY
+  # only (no QEMU, no compiler), so the image ships the same bytes as the
+  # release archives.
+  # TCP only: the serial transport is POSIX.
+  windows:
+    needs: [version]
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --release --locked --features cli,tls --target x86_64-pc-windows-msvc
+      - name: the binary reports the release version
+        run: |
+          got="$(target/x86_64-pc-windows-msvc/release/samsung-rs.exe --version | tr -d '\r')"
+          [ "${got}" = "samsung-rs ${GITHUB_REF_NAME#v}" ] || {
+            echo "::error::built binary reports '${got}'"
+            exit 1
+          }
+      - name: archive
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          S="samsung-rs-${V}-x86_64-pc-windows-msvc"
+          mkdir -p dist "${S}"
+          cp target/x86_64-pc-windows-msvc/release/samsung-rs.exe LICENSE README.md "${S}/"
+          7z a -tzip "dist/${S}.zip" "${S}" > /dev/null
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-x86_64-pc-windows-msvc
           path: dist/*
 
   # The Linux binaries as a multi-arch image on GHCR, assembled with COPY
@@ -260,7 +293,7 @@ jobs:
   # Not gated on `image`: the GitHub Release is the primary artifact, and
   # the first image push can only become public by hand (see above).
   release:
-    needs: [linux, macos]
+    needs: [linux, macos, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write # create the release, generate its notes
@@ -310,6 +343,7 @@ jobs:
         with:
           subject-path: |
             dist/*.tar.gz
+            dist/*.zip
 
       # The GitHub Release, with the gh CLI that is preinstalled on the
       # runner. Same result as the softprops/action-gh-release step it

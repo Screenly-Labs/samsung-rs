@@ -15,8 +15,10 @@ include = ["src/**", "data/**", "README.md", "LICENSE"]
 name = "samsung_rs"
 
 [features]
-default = ["serial"]
+default = ["serial", "tcp"]
 serial = ["dep:rustix"]
+tcp = []
+tls = ["tcp", "dep:rustls"]
 cli = ["dep:env_logger"]
 
 [[bin]]
@@ -28,6 +30,10 @@ required-features = ["cli"]
 thiserror = "2"
 log = "0.4"
 env_logger = { version = "0.11", default-features = false, optional = true }
+rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12", "logging"] }
+
+[dev-dependencies]
+rcgen = "0.14"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.6", optional = true, default-features = false, features = ["std", "fs", "termios", "event"] }

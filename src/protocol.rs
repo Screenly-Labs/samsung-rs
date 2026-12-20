@@ -84,6 +84,13 @@ pub enum Error {
     /// disabled at build time.
     #[error("{0} transport is unavailable on this build")]
     TransportUnavailable(&'static str),
+    /// The display has "Secured Protocol" on and expects TLS with a PIN
+    /// (`tcp://PIN@host`, feature `tls`).
+    #[error("the display requires TLS; connect with its PIN (tcp://PIN@host)")]
+    TlsRequired,
+    /// The display rejected the PIN, with Samsung's failure code.
+    #[error("the display rejected the PIN (code {0:#06x})")]
+    AuthFailed(u16),
 }
 
 impl From<io::Error> for Error {
