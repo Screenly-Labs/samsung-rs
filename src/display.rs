@@ -178,28 +178,28 @@ impl<T: Transport> Display<T> {
         self.exchange(command, data)
     }
 
-    fn get_byte(&mut self, command: Command) -> Result<u8> {
+    pub(crate) fn get_byte(&mut self, command: Command) -> Result<u8> {
         let data = self.get(command)?;
         exact::<1>(&data, &format!("reply to {command}")).map(|[b]| *b)
     }
 
-    fn set_byte(&mut self, command: Command, value: u8) -> Result<()> {
+    pub(crate) fn set_byte(&mut self, command: Command, value: u8) -> Result<()> {
         self.set(command, &[value]).map(drop)
     }
 
-    fn get_bool(&mut self, command: Command) -> Result<bool> {
+    pub(crate) fn get_bool(&mut self, command: Command) -> Result<bool> {
         self.get_byte(command).map(|b| b != 0)
     }
 
-    fn set_bool(&mut self, command: Command, on: bool) -> Result<()> {
+    pub(crate) fn set_bool(&mut self, command: Command, on: bool) -> Result<()> {
         self.set_byte(command, u8::from(on))
     }
 
-    fn get_level(&mut self, command: Command) -> Result<u8> {
+    pub(crate) fn get_level(&mut self, command: Command) -> Result<u8> {
         self.get_byte(command)
     }
 
-    fn set_level(&mut self, command: Command, value: u8) -> Result<()> {
+    pub(crate) fn set_level(&mut self, command: Command, value: u8) -> Result<()> {
         if value > 100 {
             return Err(Error::InvalidArgument(format!(
                 "{command}: level {value} not in 0..=100"
@@ -208,7 +208,7 @@ impl<T: Transport> Display<T> {
         self.set_byte(command, value)
     }
 
-    fn get_text(&mut self, command: Command) -> Result<String> {
+    pub(crate) fn get_text(&mut self, command: Command) -> Result<String> {
         self.get(command).map(|data| text(&data))
     }
 

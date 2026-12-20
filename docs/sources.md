@@ -146,7 +146,15 @@ Protocol behaviour by spec version:
 | Serial | 9600 8N1, under 4 m, DB-9 pins 2/3/5 | same; 3.5 mm jack on newer models | `SerialTransport` |
 | TCP | — | port 1515, optional TLS with PIN | not implemented; `Target` reserves `tcp://` |
 
-Known but not implemented: the M15 commands PY has and the crate does not type (timers `A4`–`AE`, holidays `A8`/`A9`, ticker `63`, video wall `84`/`5C`/`89`, auto lamp `57`, DST `B6`, launcher `C7`, OSD orientation `C8`, auto source `CA`, `FE:51` screen mute, which even M15 leaves undocumented), the E-Paper commands, and codes named only in M14's revision history. All but the E-Paper ones can be sent raw.
+Typed in the `settings`, `schedule` and `signage` modules, all from M15 and cross-checked with PY where PY has the command:
+
+| Module | Codes |
+| --- | --- |
+| `settings` (one byte each) | `18`, `1A:81`–`82`, `1C:83`, `1F`, `21:01`, `21:03`–`06`, `21:08`–`0A`, `21:50`–`56`, `2F`–`32`, `34`, `37`, `38`, `3C`, `3D`, `40`, `42`–`45`, `47`, `48`, `51`–`56`, `59`, `5A`, `5C`, `61`, `65`, `68`, `73`, `75`, `76`, `78`, `79`, `84`–`87`, `8C:81`, `8F`, `90`, `94`–`96`, `9C`–`9E`, `AF`, `B1`, `B3`, `B8`, `C6:81`–`82`, `C7:81`, `C8:81`–`85`, `C9:81`–`85`, `CA:60`–`63`, `CA:70`, `CA:81`, `CA:83`–`85`, `CA:91`–`93`, `CA:A1`, `CA:B0`, `E4`, `FE:51`, `FE:62`, `FE:81`, `FE:91`, `FE:A1`, `FE:B1`, `FE:C1`, `FE:D1` (white balance) |
+| `schedule` | timers `A4`–`A6`, `AB`–`AE` (15- and 13-byte layouts), clock without seconds `A7`, holidays `A8`/`A9`, DST `B6`, weekly restart `1B:A2`, auto lamp `57` |
+| `signage` | video `04`, RGB `06`, sound `09` (5- and 7-band replies), Auto Motion Plus `0F`, pixel shift `4C`, sensors `50:00`–`03`, ticker `63`, video wall model `89`, ambient brightness `A1`, OSD types `A3`, auto source `CA:82`, Wi-Fi network `1B:8A`, `MagicInfo` channel and server `1C:81`/`82`, launcher URL `C7:82`, content download `C7:53` |
+
+Left raw on purpose, because the layout depends on the model year or the spec describes it only partly: PIP status `07`, maintenance `08`, direct channel `17`, `1B:A4`, `21:02`/`07`/`0B`/`0C`, `4B`, `5B` (safety screen variants), `8B`, `B2`, `B7`, `CA:64`–`66`, `CA:71`, the LED wall `D0` family, `D2`, `E0`, `FD`, the E-Paper commands, and codes named only in M14's revision history. All but the E-Paper ones can be sent raw with `get`/`set`.
 
 ## EX-Link command coverage
 
