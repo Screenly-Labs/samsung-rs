@@ -177,7 +177,7 @@ Bytes are `c1 c2 c3 value`; the crate adds the header and checksum.
 | PC 1–3 | `0A 00 04 0n` | `ExLinkInput::Pc` | E1–E5, E9, E10 | multi-source | — |
 | HDMI 1–4 | `0A 00 05 0n` | `ExLinkInput::Hdmi` | E1–E6, E9, E10, E11, E14 | multi-source | E3's 2012 sheet marks HDMI 4 unsupported |
 | DVI 1–3 | `0A 00 06 0n` | `ExLinkInput::Dvi` | E1–E5, E10 | multi-source | — |
-| Picture size | `0B 0A 01 vv` | `commands::PICTURE_SIZE` | E1–E6, E10 | multi-source | E13 sends `0B 0B 01` (wrong). 2008 values differ. |
+| Picture size | `0B 0A 01 vv` | `commands::PICTURE_SIZE` | E1–E6, E10 | multi-source | E13 sends `0B 0B 01` (wrong). 2008 adds Wide values `06`–`08`; 2006 uses `0B 01 00 vv`. |
 | Key press | `0D 00 00 kk` | `press_key`, `press_key_code` | E1 E2 E3 E5 E6 E8 E10 E14 | multi-source | Named keys are those E2, E3, E5 and E10 agree on |
 | Status query | `F0 cc 00 00` | `query`, `power`, `volume` | E3 (2011+), E10 | spec + impl | E1 says older sets have no status. E10 measured the reply as ACK, then `03 0C F5` and 10 bytes. |
 
@@ -202,6 +202,240 @@ Known but not implemented as typed commands, because the bytes change between mo
 - The 2006 layout and the 2007 single-character protocol (E4 only).
 
 All of these can be sent with `ExLink::send`. Negative values (Shadow Detail, white balance) have no documented encoding.
+
+## Coverage by spec revision and model year
+
+Which of the archived documents list each command the crate defines. These tables were generated from the text of each source: the command index of M13, M14 and M15, the command list in section 2 of M2, and the per-year sheets of E3 (2009–2019) and E4 (2006 and 2008). A model accepts a command only if its own firmware does, so a mark here means "documented for that generation", not "works on every model of that year".
+
+### MDC
+
+The revisions stand for successive generations of Samsung's commercial displays: M2 for the 2007 `SyncMaster` DX/TX LFDs, M13 for the 2015 lineup (file name `mdc_ppmxxm6x`), M14 for 2018, and M15 for 2020 and later. Nothing was found for the years in between, so treat a command as available from the first revision that lists it.
+
+Legend: ✓ listed. · only the parent command is listed (the subcommand is newer). ≠ the code exists with a different meaning or range (see the M2 legacy table above). Blank: not listed. Module `raw` means no typed method; send it with `get`/`set`.
+
+| Code | Command | Module | M2 | M13 | M14 | M15 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `00` | Power, volume, mute, input and picture size in one reply | `display` | ✓ | ✓ | ✓ | ✓ |
+| `04` | Video settings in one reply (contrast .. colour temperature) | `signage` | ✓ | ✓ | ✓ | ✓ |
+| `06` | PC (RGB) settings in one reply | `signage` | ✓ | ✓ | ✓ | ✓ |
+| `09` | Sound settings in one reply (volume, balance, equaliser, SRS) | `signage` |  | ✓ | ✓ | ✓ |
+| `0B` | Serial number | `display` | ✓ | ✓ | ✓ | ✓ |
+| `0D` | Lamp, temperature, sensor, signal and fan health | `display` | ✓ | ✓ | ✓ | ✓ |
+| `0E` | Firmware version | `display` | ✓ | ✓ | ✓ | ✓ |
+| `0F` | Auto Motion Plus (mode, blur and judder reduction) | `signage` |  | ✓ | ✓ | ✓ |
+| `10` | Panel kind and model code | `display` | ✓ | ✓ | ✓ | ✓ |
+| `11` | Power state | `display` | ✓ | ✓ | ✓ | ✓ |
+| `12` | Volume 0-100 | `display` | ✓ | ✓ | ✓ | ✓ |
+| `13` | Audio mute | `display` | ✓ | ✓ | ✓ | ✓ |
+| `14` | Input source | `display` | ✓ | ✓ | ✓ | ✓ |
+| `15` | Picture size | `display` | ✓ | ✓ | ✓ | ✓ |
+| `18` | Screen mode | `settings` |  | ✓ | ✓ | ✓ |
+| `19` | Screen diagonal in inches | `display` |  | ✓ | ✓ | ✓ |
+| `1A:81` | Outdoor mode | `settings` |  |  |  | ✓ |
+| `1A:82` | Internal heat-exchanger fan speed 0-100 | `settings` |  |  |  | ✓ |
+| `1B:82` | Wired IP configuration | `display` |  |  | ✓ | ✓ |
+| `1B:85` | DHCP or static addressing | `display` |  |  | · | ✓ |
+| `1B:8A` | Add a Wi-Fi network (SSID and password) | `signage` |  |  | · | ✓ |
+| `1B:A2` | Weekly restart (weekdays and time) | `schedule` |  |  | · | ✓ |
+| `1C:81` | `MagicInfo` channel number | `signage` |  |  | · | · |
+| `1C:82` | `MagicInfo` server URL | `signage` |  |  | ✓ | ✓ |
+| `1C:83` | `MagicInfo` content orientation | `settings` |  |  | ✓ | ✓ |
+| `1D` | Whether MDC listens on RS-232C or RJ45 | `display` |  | ✓ | ✓ | ✓ |
+| `1F` | Still (freeze) picture | `settings` |  |  | ✓ | ✓ |
+| `21:01` | LED picture size | `settings` |  |  | ✓ | ✓ |
+| `21:03` | HDR inverse tone mapping | `settings` |  |  | ✓ | ✓ |
+| `21:04` | HDR dynamic peaking | `settings` |  |  | ✓ | ✓ |
+| `21:05` | HDR colour mapping | `settings` |  |  | ✓ | ✓ |
+| `21:06` | Picture size "fit to screen" (picture control) | `settings` |  |  | ✓ | ✓ |
+| `21:08` | FHD/UHD output | `settings` |  |  | ✓ | ✓ |
+| `21:09` | Live mode | `settings` |  |  | ✓ | ✓ |
+| `21:0A` | HDR dynamic range extension | `settings` |  |  | · | ✓ |
+| `21:50` | Colour enhancement | `settings` |  |  | ✓ | ✓ |
+| `21:51` | Dynamic backlight | `settings` |  |  | ✓ | ✓ |
+| `21:52` | Fit to screen | `settings` |  |  | ✓ | ✓ |
+| `21:53` | Uniformity correction | `settings` |  |  | · | ✓ |
+| `21:54` | Gamma mode (HDR transfer function) | `settings` |  |  | · | ✓ |
+| `21:55` | Black equaliser | `settings` |  |  | · | ✓ |
+| `21:56` | HDR+ | `settings` |  |  | · | ✓ |
+| `24` | Contrast 0-100 | `display` | ✓ | ✓ | ✓ | ✓ |
+| `25` | Brightness 0-100 | `display` | ✓ | ✓ | ✓ | ✓ |
+| `26` | Sharpness 0-100 | `display` | ✓ | ✓ | ✓ | ✓ |
+| `27` | Colour 0-100 | `display` | ✓ | ✓ | ✓ | ✓ |
+| `28` | Tint 0-100 (red; green is 100 minus it), in steps of 2 | `display` | ✓ | ✓ | ✓ | ✓ |
+| `2F` | Coarse adjustment step (PC source) | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `30` | Fine adjustment step (PC source) | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `31` | Move the picture horizontally (PC source) | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `32` | Move the picture vertically (PC source) | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `33` | Power on automatically when mains power returns | `display` |  | ✓ | ✓ | ✓ |
+| `34` | Close the on-screen menu | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `36` | Remote control (IR) receiver enabled | `display` | ✓ | ✓ | ✓ | ✓ |
+| `37` | RGB contrast 0-100 | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `38` | RGB brightness 0-100 | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `3C` | Picture-in-picture on/off | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `3D` | Run auto adjustment (PC source) | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `3E` | Colour tone | `display` | ✓ | ✓ | ✓ | ✓ |
+| `3F` | Colour temperature in hundreds of kelvin | `display` | ✓ | ✓ | ✓ | ✓ |
+| `40` | PIP source | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `42` | PIP size | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `43` | PIP position | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `44` | Fan speed 0-100 | `settings` |  | ✓ | ✓ | ✓ |
+| `45` | User auto colour (reset or run) | `settings` |  | ✓ | ✓ | ✓ |
+| `47` | Sound source: main or PIP (older code; see `SOUND_SELECT`) | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `48` | Auto volume | `settings` |  | ✓ | ✓ | ✓ |
+| `4A` | Standby mode | `display` |  | ✓ | ✓ | ✓ |
+| `4C` | Pixel shift (screen burn protection) | `signage` |  | ✓ | ✓ | ✓ |
+| `50:00` | Light sensor reading (lux) | `signage` |  |  |  | ✓ |
+| `50:01` | Heat-exchanger temperature | `signage` |  |  |  | ✓ |
+| `50:02` | LED plate temperature | `signage` |  |  |  | ✓ |
+| `50:03` | Final duty (0-1023) | `signage` |  |  |  | ✓ |
+| `51` | Equaliser 100 Hz, 0-20 | `settings` |  | ✓ | ✓ | ✓ |
+| `52` | Equaliser 300 Hz, 0-20 | `settings` |  | ✓ | ✓ | ✓ |
+| `53` | Equaliser 1 kHz, 0-20 | `settings` |  | ✓ | ✓ | ✓ |
+| `54` | Equaliser 3 kHz, 0-20 | `settings` |  | ✓ | ✓ | ✓ |
+| `55` | Equaliser 10 kHz, 0-20 | `settings` |  | ✓ | ✓ | ✓ |
+| `56` | Energy saving on/off (LFD) | `settings` |  |  | ✓ | ✓ |
+| `57` | Auto lamp (backlight schedule) | `schedule` | ✓ | ✓ | ✓ | ✓ |
+| `58` | Backlight level 0-100 ("manual lamp") | `display` | ✓ | ✓ | ✓ | ✓ |
+| `59` | Run a safety screen now | `settings` |  | ✓ | ✓ | ✓ |
+| `5A` | Inverse picture | `settings` |  | ✓ | ✓ | ✓ |
+| `5C` | Video wall mode (natural or full) | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `5D` | Safety lock | `display` | ✓ | ✓ | ✓ | ✓ |
+| `5F` | Front panel key lock | `display` | ✓ | ✓ | ✓ | ✓ |
+| `61` | Channel up/down | `settings` |  | ✓ | ✓ | ✓ |
+| `62` | Volume one step up or down | `display` |  | ✓ | ✓ | ✓ |
+| `63` | Ticker (scrolling message) | `signage` |  | ✓ | ✓ | ✓ |
+| `65` | Sound source: main or PIP | `settings` |  | ✓ | ✓ | ✓ |
+| `67` | Network device name | `display` |  | ✓ | ✓ | ✓ |
+| `68` | Internal or external speaker | `settings` |  | ✓ | ✓ | ✓ |
+| `70` | On-screen display enabled | `display` | ✓ | ✓ | ✓ | ✓ |
+| `71` | Picture mode | `display` | ✓ | ✓ | ✓ | ✓ |
+| `72` | Sound mode | `display` | ✓ | ✓ | ✓ | ✓ |
+| `73` | Digital noise reduction | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `75` | PC colour tone | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `76` | Auto adjustment on source change | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `77` | Remote control and panel keys locked together | `display` | ✓ | ✓ | ✓ | ✓ |
+| `78` | SRS `TruSurround` XT | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `79` | Film mode | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `83` | Total panel-on time in 10-minute units | `display` | ✓ | ✓ | ✓ | ✓ |
+| `84` | Video wall on/off | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `85` | Temperature limit 75-124 °C | `settings` | ≠ | ✓ | ✓ | ✓ |
+| `86` | Brightness sensor on/off | `settings` | ✓ | ✓ | ✓ | ✓ |
+| `87` | Dynamic contrast | `settings` |  | ✓ | ✓ | ✓ |
+| `89` | Video wall layout and position | `signage` | ✓ | ✓ | ✓ | ✓ |
+| `8A` | Model name | `display` | ✓ | ✓ | ✓ | ✓ |
+| `8C:81` | Video wall frame alignment | `settings` |  |  | ✓ | ✓ |
+| `8F` | Fan control mode | `settings` |  | ✓ | ✓ | ✓ |
+| `90` | Game mode | `settings` |  |  |  | ✓ |
+| `92` | Energy saving level | `display` |  | ✓ | ✓ | ✓ |
+| `94` | HDMI black level | `settings` |  | ✓ | ✓ | ✓ |
+| `95` | Black adjust | `settings` |  | ✓ | ✓ | ✓ |
+| `96` | Gamma | `settings` |  | ✓ | ✓ | ✓ |
+| `9C` | Edge enhancement | `settings` |  | ✓ | ✓ | ✓ |
+| `9D` | Colour space | `settings` |  | ✓ | ✓ | ✓ |
+| `9E` | xvYCC | `settings` |  | ✓ | ✓ | ✓ |
+| `9F` | Reset settings | `display` |  | ✓ | ✓ | ✓ |
+| `A1` | Ambient brightness mode and lamp value | `signage` |  | ✓ | ✓ | ✓ |
+| `A3` | On-screen message types | `signage` |  | ✓ | ✓ | ✓ |
+| `A4–A6, AB–AE` | On/off timers 1-3 (`0xA4`-`0xA6`) and 4-7 (`0xAB`-`0xAE`) | `schedule` |  | ✓ | ✓ | ✓ |
+| `A7` | Clock with minutes (models up to 2013) | `schedule` |  | ✓ | ✓ | ✓ |
+| `A8` | Add or delete holidays | `schedule` |  | ✓ | ✓ | ✓ |
+| `A9` | Read holidays | `schedule` |  | ✓ | ✓ | ✓ |
+| `AF` | Input name (device type label) of the current source | `settings` |  | ✓ | ✓ | ✓ |
+| `B0` | Press a remote control key | `display` |  | ✓ | ✓ | ✓ |
+| `B1` | `DisplayPort` daisy chain mode | `settings` |  | ✓ | ✓ | ✓ |
+| `B3` | Video conference sound mode | `settings` |  | ✓ | ✓ | ✓ |
+| `B5` | Keep the network up in standby | `display` |  | ✓ | ✓ | ✓ |
+| `B6` | Daylight saving time | `schedule` |  | ✓ | ✓ | ✓ |
+| `B8` | Start or end Auto ID setting | `settings` |  | ✓ | ✓ | ✓ |
+| `B9` | Show the display ID on screen | `display` |  | ✓ | ✓ | ✓ |
+| `C5` | Clock with seconds (models from 2013 on) | `display` |  | ✓ | ✓ | ✓ |
+| `C6:81` | Auto power off after 4 hours without input | `settings` |  | · | ✓ | ✓ |
+| `C6:82` | Brightness limit | `settings` |  | · | ✓ | ✓ |
+| `C7:53` | Content download URL (signage players, e-paper) | `signage` |  | · | · | · |
+| `C7:81` | Launcher: play via `MagicInfo`, URL Launcher or `MagicIWB` | `settings` |  | · | ✓ | ✓ |
+| `C7:82` | URL Launcher address | `signage` |  | · | ✓ | ✓ |
+| `C8:81` | Menu orientation | `settings` |  | · | ✓ | ✓ |
+| `C8:82` | Source content orientation | `settings` |  | · | ✓ | ✓ |
+| `C8:83` | Aspect ratio when rotated | `settings` |  | · | ✓ | ✓ |
+| `C8:84` | PIP orientation | `settings` |  | · | ✓ | ✓ |
+| `C8:85` | Menu size | `settings` |  | · | ✓ | ✓ |
+| `C9:81` | HDMI sound source | `settings` |  |  | ✓ | ✓ |
+| `C9:82` | Equaliser 200 Hz, 0-20 | `settings` |  |  | ✓ | ✓ |
+| `C9:83` | Equaliser 500 Hz, 0-20 | `settings` |  |  | ✓ | ✓ |
+| `C9:84` | Equaliser 2 kHz, 0-20 | `settings` |  |  | ✓ | ✓ |
+| `C9:85` | Equaliser 5 kHz, 0-20 | `settings` |  |  | ✓ | ✓ |
+| `CA:60` | SBOX indoor/outdoor mode | `settings` |  | · | · | ✓ |
+| `CA:61` | Dimming mode | `settings` |  | · | · | ✓ |
+| `CA:62` | Constant brightness at night | `settings` |  | · | · | ✓ |
+| `CA:63` | Brightness change period 10-70 minutes | `settings` |  | · | · | ✓ |
+| `CA:70` | HDMI-CEC | `settings` |  | · | · | ✓ |
+| `CA:81` | Auto source switching on/off | `settings` |  | · | ✓ | ✓ |
+| `CA:82` | Auto source switching sources | `signage` |  | · | ✓ | ✓ |
+| `CA:83` | Power-on delay in seconds | `settings` |  | · | · | ✓ |
+| `CA:84` | Power on the PC module with the display | `settings` |  | · | · | ✓ |
+| `CA:85` | Power off the PC module with the display | `settings` |  | · | · | ✓ |
+| `CA:91` | What the power button does | `settings` |  | · | ✓ | ✓ |
+| `CA:92` | Touch control admin lock | `settings` |  | · | ✓ | ✓ |
+| `CA:93` | DICOM picture mode | `settings` |  | · | · | ✓ |
+| `CA:A1` | Power off after 15 minutes without signal | `settings` |  | · | ✓ | ✓ |
+| `CA:B0` | Minimum backlight for the eco sensor | `settings` |  | · | ✓ | ✓ |
+| `E4` | Apply video wall settings to the current source or `MagicInfo` | `settings` |  | ✓ | ✓ | ✓ |
+| `F9` | Panel (backlight and picture) on or off, leaving the display powered. Note the inverted wire values: `0x00` is on, `0x01` off | `display` |  | ✓ | ✓ | ✓ |
+| `FE:51` | Screen mute. Not documented even in v15.0; from python-samsung-mdc | `settings` |  |  | · | · |
+| `FE:62` | White balance mode | `settings` |  |  | · | ✓ |
+| `FE:81` | White balance red gain | `settings` |  |  | ✓ | ✓ |
+| `FE:91` | White balance green gain | `settings` |  |  | ✓ | ✓ |
+| `FE:A1` | White balance blue gain | `settings` |  |  | ✓ | ✓ |
+| `FE:B1` | White balance red offset | `settings` |  |  | ✓ | ✓ |
+| `FE:C1` | White balance green offset | `settings` |  |  | ✓ | ✓ |
+| `FE:D1` | White balance blue offset | `settings` |  |  | ✓ | ✓ |
+
+Totals (✓): M2 52, M13 104, M14 146, M15 171 of 174. The three rows without a ✓ under M15 come from python-samsung-mdc: `1C:81`, `C7:53` and `FE:51` are under parent codes that M15 documents, but M15 omits the subcommands themselves.
+
+### EX-Link
+
+From the 2009–2019 sheets of E3 (one per model year) and E4's 2006 and 2008 sheets. 2007 sets use a single-character protocol (E4) that the crate does not speak.
+
+| Command | Bytes | API | 2006 | 2008 | 2009 | 2010 | 2011 | 2012 | 2013 | 2014 | 2015 | 2016 | 2017 | 2018 | 2019 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Power toggle | `00 00 00 00` | `commands::POWER_TOGGLE` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Power off | `00 00 00 01` | `power_off` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Power on | `00 00 00 02` | `power_on` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Volume set | `01 00 00 v` | `set_volume` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Volume up | `01 00 01 00` | `commands::VOLUME_UP` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Volume down | `01 00 02 00` | `commands::VOLUME_DOWN` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Mute toggle | `02 00 00 00` | `set_mute` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Channel up | `03 00 01 00` | `commands::CHANNEL_UP` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Channel down | `03 00 02 00` | `commands::CHANNEL_DOWN` |  |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Direct channel | `04 …` | `set_channel` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Input TV | `0a 00 00 00` | `ExLinkInput::Tv` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| AV 1–3 | `0a 00 01 00` | `ExLinkInput::Av` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| S-Video 1–3 | `0a 00 02 00` | `ExLinkInput::SVideo` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Component 1–3 | `0a 00 03 00` | `ExLinkInput::Component` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| PC 1–3 | `0a 00 04 00` | `ExLinkInput::Pc` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| HDMI 1–3 | `0a 00 05 00` | `ExLinkInput::Hdmi` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| HDMI 4 | `0a 00 05 03` | `ExLinkInput::Hdmi(4)` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| DVI 1–3 | `0a 00 06 00` | `ExLinkInput::Dvi` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Picture size 16:9 | `0b 0a 01 00` | `commands::PICTURE_SIZE` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Picture size 4:3 | `0b 0a 01 04` | `commands::PICTURE_SIZE` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Picture size Zoom 1/2, Wide Fit, Screen Fit | `0b 0a 01 01` | `commands::PICTURE_SIZE` |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |
+| Key press | `0d 00 00 v` | `press_key` |  |  |  |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ | ✓ |
+| Query power | `f0 00 00 00` | `power` |  |  |  |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Query volume | `f0 01 00 00` | `volume` |  |  |  |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Query mute | `f0 02 00 00` | `query(query::MUTE)` |  |  |  |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Query channel | `f0 03 00 00` | `query(query::CHANNEL)` |  |  |  |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Query source | `f0 04 00 00` | `query(query::SOURCE)` |  |  |  |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Query picture size | `f0 05 00 00` | `query(query::PICTURE_SIZE)` |  |  |  |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| Query picture mode | `f0 07 00 00` | `query(query::PICTURE_MODE)` |  |  |  |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Query sound mode | `f0 08 00 00` | `query(query::SOUND_MODE)` |  |  |  |  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+Notes:
+
+- 2006 numbers inputs and picture sizes differently (`0A 00 00 0n`, `0B 01 00 vv`). Only the commands marked in the 2006 column carry over.
+- 2008 sends channel down as `03 00 02 01`; send it with `ExLink::send`. Its picture sizes match 2009, plus Wide values `06`–`08`.
+- E3 has no key-press row in its 2009, 2010 and 2017 sheets. The other sources listed under "Key press" above use `0D` without tying it to model years.
+- Status queries (`F0`) start in 2011. The 2019 sheet has no picture-size query, and the 2018 and 2019 sheets drop Zoom, Wide Fit and Screen Fit.
+- No per-year table after 2019 was found. E10 measured the status-query reply on a 2022 Frame, and E2 (2023) still documents EX-Link for current sets.
 
 ## Serial and wiring notes
 
