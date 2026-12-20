@@ -558,13 +558,13 @@ mod tests {
     }
 
     #[test]
-    fn connection_refused_is_an_io_error() {
+    fn connection_refused_is_an_error() {
         let (listener, address) = listener();
         drop(listener);
-        assert!(matches!(
-            TcpTransport::connect(&address, SHORT),
-            Err(Error::Io(_))
-        ));
+        // Linux and macOS report the refusal at once; Windows retries
+        // until the connect timeout.
+        let error = TcpTransport::connect(&address, SHORT).unwrap_err();
+        assert!(matches!(error, Error::Io(_) | Error::Timeout), "{error:?}");
     }
 
     #[test]
